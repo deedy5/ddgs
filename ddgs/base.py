@@ -62,7 +62,7 @@ class BaseSearchEngine(ABC, Generic[T]):
         """Build a payload for the search request."""
         raise NotImplementedError
 
-    def request(self, *args: Any, **kwargs: Any) -> str | None:  # noqa: ANN401
+    def request(self, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
         """Make a request to the search engine."""
         resp = self.http_client.request(*args, **kwargs)
         if resp.status_code == 200:
@@ -94,8 +94,7 @@ class BaseSearchEngine(ABC, Generic[T]):
         for item in items:
             result = self.result_type()
             for key, value in self.elements_xpath.items():
-                parts = (x.strip() for x in item.xpath(value))
-                data = " ".join("".join(parts).split())
+                data = " ".join("".join(item.xpath(value)).split())
                 result.__setattr__(key, data)
             results.append(result)
         return results

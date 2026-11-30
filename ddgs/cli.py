@@ -72,9 +72,13 @@ def _save_csv(csvfile: str | Path, data: list[dict[str, str]]) -> None:
 
 
 def _print_data(data: list[dict[str, str]], *, no_color: bool = False) -> None:
+    is_tty = sys.stdout.isatty()
+    if not is_tty:
+        no_color = True
     if data:
         for i, e in enumerate(data, start=1):
-            click.secho(f"{i}.\t    {'=' * 78}", bg="black", fg="white")
+            sep = f"{i}.\t    {'=' * 78}" if is_tty else f"{i}."
+            click.secho(sep, bg="black", fg="white")
             for j, (k, v) in enumerate(e.items(), start=1):
                 if v:
                     width = 300 if k in ("content", "href", "image", "source", "thumbnail", "url") else 78
@@ -90,7 +94,7 @@ def _print_data(data: list[dict[str, str]], *, no_color: bool = False) -> None:
                     title = k
                     text = v
                 click.secho(f"{title:<12}{text}", bg="black", fg=COLORS[j] if not no_color else "white", overline=True)
-            if sys.stdin.isatty():  # Only block for input in interactive mode
+            if is_tty:  # Only block for input in interactive mode
                 input()
 
 
@@ -197,6 +201,7 @@ def version() -> str:
             "google",
             "grokipedia",
             "mojeek",
+            "startpage",
             "yandex",
             "yahoo",
             "wikipedia",
@@ -241,7 +246,7 @@ def text(
         page=page,
         backend=backend,
     )
-    query = _sanitize_query(query)
+    query = _sanitize_query(keywords or query)
     if output:
         _save_data(query, data, "text", filename=output)
     if download:
@@ -270,7 +275,7 @@ def text(
     "-b",
     "--backend",
     default=["auto"],
-    type=click.Choice(["auto", "all", "duckduckgo"]),
+    type=click.Choice(["auto", "all", "bing", "duckduckgo"]),
     multiple=True,
     callback=_convert_tuple_to_csv,
 )
@@ -350,7 +355,7 @@ def images(
         layout=layout,
         license_image=license_image,
     )
-    query = _sanitize_query(query)
+    query = _sanitize_query(keywords or query)
     if output:
         _save_data(query, data, function_name="images", filename=output)
     if download:
@@ -422,7 +427,7 @@ def videos(
         duration=duration,
         license_videos=license_videos,
     )
-    query = _sanitize_query(query)
+    query = _sanitize_query(keywords or query)
     if output:
         _save_data(query, data, function_name="videos", filename=output)
     else:
@@ -475,7 +480,7 @@ def news(
         page=page,
         backend=backend,
     )
-    query = _sanitize_query(query)
+    query = _sanitize_query(keywords or query)
     if output:
         _save_data(query, data, function_name="news", filename=output)
     else:
@@ -526,17 +531,83 @@ def books(
 
 
 @cli.command()
+@click.option("-u", "--url", required=True, help="URL to extract content from")
+@click.option(
+    "-f",
+    "--format",
+    "fmt",
+    default="text_markdown",
+    type=click.Choice(["text_markdown", "text_plain", "text_rich", "text", "content"]),
+    help="Output format",
+)
+@click.option("-o", "--output", help="json or filename.json (save the results to a file)")
+@click.option("-pr", "--proxy", help="the proxy to send requests, example: socks5h://127.0.0.1:9150")
+@click.option("-v", "--verify", default=True, help="verify SSL when making the request")
+def extract(
+    url: str,
+    fmt: str,
+    output: str | None,
+    proxy: str | None,
+    *,
+    verify: bool,
+) -> None:
+    """CLI function to extract content from a URL."""
+    data = DDGS(proxy=_expand_proxy_tb_alias(proxy), verify=verify).extract(url=url, fmt=fmt)
+    if output:
+        str_data: dict[str, str] = {k: v.decode() if isinstance(v, bytes) else v for k, v in data.items()}
+        _save_data(_sanitize_query(url), [str_data], "extract", filename=output)
+    else:
+        click.echo(f"URL: {url}\n")
+        content = data["content"]
+        click.echo(content.decode() if isinstance(content, bytes) else content)
+
+
+@cli.command()
+@click.option("-pr", "--proxy", help="the proxy to send requests, example: socks5h://127.0.0.1:9150")
+def mcp(proxy: str | None) -> None:
+    """Start DDGS MCP server over stdio for local MCP clients.
+
+    Examples:
+        ddgs mcp                            # Start MCP server using stdio transport
+        ddgs mcp -pr socks5h://127.0.0.1:9150  # With proxy
+
+    MCP client configuration:
+        {
+          "mcpServers": {
+            "ddgs": {
+              "command": "ddgs",
+              "args": ["mcp"]
+            }
+          }
+        }
+
+    """
+    try:
+        from ddgs.api_server.mcp import mcp as mcp_server  # noqa: PLC0415
+    except ImportError:
+        click.echo("Error: MCP dependencies not installed. Run: pip install 'ddgs[mcp]'", err=True)
+        return
+
+    if proxy:
+        os.environ["DDGS_PROXY"] = _expand_proxy_tb_alias(proxy) or proxy
+
+    import asyncio  # noqa: PLC0415
+
+    asyncio.run(mcp_server.run_stdio_async())
+
+
+@cli.command()
 @click.option("-d", "--detach", is_flag=True, help="Run the server in detached mode (background)")
 @click.option("-s", "--stop", is_flag=True, help="Stop the detached server")
 @click.option("--host", default="0.0.0.0", help="Host to bind the server to")  # noqa: S104
-@click.option("--port", default=8000, type=int, help="Port to bind the server to")
+@click.option("--port", default=4479, type=int, help="Port to bind the server to")
 @click.option("--reload", is_flag=True, help="Enable auto-reload on code changes")
 @click.option("-pr", "--proxy", help="the proxy to send requests, example: socks5h://127.0.0.1:9150")
-def api(detach: bool, stop: bool, host: str, port: int, reload: bool, proxy: str | None) -> None:  # noqa: FBT001, PLR0912, C901
-    """Start/stop the DDGS MCP API server.
+def api(detach: bool, stop: bool, host: str, port: int, reload: bool, proxy: str | None) -> None:  # noqa: PLR0912, C901, FBT001
+    """Start/stop the DDGS API server.
 
-    Starts a FastAPI server with MCP (Model Context Protocol) support for search tools.
-    The server exposes SSE endpoint at /sse and supports text, image, news, video, and book search.
+    Starts a FastAPI server with REST endpoints for search tools.
+    Supports text, image, news, video, and book search.
 
     Examples:
         ddgs api              # Start server in foreground
@@ -608,12 +679,10 @@ def api(detach: bool, stop: bool, host: str, port: int, reload: bool, proxy: str
         click.echo(f"DDGS API server started in detached mode on http://{host}:{port} (PID: {process.pid})")
         if proxy:
             click.echo(f"Using proxy: {proxy_env['DDGS_PROXY']}")
-        click.echo("MCP server enabled at /sse")
     else:
         click.echo(f"Starting DDGS API server on http://{host}:{port}")
         if proxy:
             click.echo(f"Using proxy: {proxy_env['DDGS_PROXY']}")
-        click.echo("MCP server enabled at /sse")
         click.echo("Press Ctrl+C to stop")
         # Set environment variable for the current process
         if proxy:

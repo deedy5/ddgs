@@ -11,6 +11,7 @@ from typing import Any, ClassVar
 from .base import BaseSearchEngine
 from .engines import ENGINES
 from .exceptions import DDGSException, TimeoutException
+from .http_client import HttpClient
 from .results import ResultsAggregator
 from .similarity import SimpleFilterRanker
 from .utils import _expand_proxy_tb_alias
@@ -29,8 +30,7 @@ class DDGS:
         verify: bool (True to verify, False to skip) or str path to a PEM file. Defaults to True.
 
     Attributes:
-        threads: The number of threads to use for the search. Defaults to None (automatic).
-        _executor: The ThreadPoolExecutor instance.
+        threads: The maximum number of threads per search. Defaults to None (automatic, based on max_results).
 
     Raises:
         DDGSException: If an error occurs during the search.
@@ -42,9 +42,14 @@ class DDGS:
     """
 
     threads: ClassVar[int | None] = None
-    _executor: ClassVar[ThreadPoolExecutor | None] = None
 
-    def __init__(self, proxy: str | None = None, timeout: int | None = 5, *, verify: bool | str = True) -> None:
+    def __init__(
+        self,
+        proxy: str | None = None,
+        timeout: int | None = 5,
+        *,
+        verify: bool | str = True,
+    ) -> None:
         self._proxy = _expand_proxy_tb_alias(proxy) or os.environ.get("DDGS_PROXY")
         self._timeout = timeout
         self._verify = verify
@@ -63,13 +68,6 @@ class DDGS:
         exc_tb: TracebackType | None = None,
     ) -> None:
         """Exit the context manager."""
-
-    @classmethod
-    def get_executor(cls) -> ThreadPoolExecutor:
-        """Get a ThreadPoolExecutor instance and cache it."""
-        if cls._executor is None:
-            cls._executor = ThreadPoolExecutor(max_workers=cls.threads, thread_name_prefix="DDGS")
-        return cls._executor
 
     def _get_engines(
         self,
@@ -99,37 +97,46 @@ class DDGS:
         else:
             keys = backend_list
 
-        try:
-            engine_classes = [ENGINES[category][key] for key in keys]
-            # Initialize and cache engine instances
-            instances = []
-            for engine_class in engine_classes:
-                # If already cached, use the cached instance
-                if engine_class in self._engines_cache:
-                    instances.append(self._engines_cache[engine_class])
-                # If not cached, create a new instance
-                else:
-                    engine_instance = engine_class(proxy=self._proxy, timeout=self._timeout, verify=self._verify)
-                    self._engines_cache[engine_class] = engine_instance
-                    instances.append(engine_instance)
+        engine_classes = []
+        invalid_keys = []
+        for key in keys:
+            if engine_class := ENGINES[category].get(key):
+                engine_classes.append(engine_class)
+            else:
+                invalid_keys.append(key)
 
-            # sorting by `engine.priority`
-            instances.sort(key=lambda e: (e.priority, random), reverse=True)
-        except KeyError as ex:
+        if invalid_keys:
             logger.warning(
-                "%r - backend is not exist or disabled. Available: %s. Using 'auto'",
-                ex,
+                "%s - backends do not exist or are disabled. Available: %s",
+                ", ".join(sorted(invalid_keys)),
                 ", ".join(sorted(engine_keys)),
             )
-            return self._get_engines(category, "auto")
-        else:
-            return instances
 
-    def _search(  # noqa: C901
+        # Initialize and cache engine instances
+        instances = []
+        for engine_class in engine_classes:
+            # If already cached, use the cached instance
+            if engine_class in self._engines_cache:
+                instances.append(self._engines_cache[engine_class])
+            # If not cached, create a new instance
+            else:
+                engine_instance = engine_class(proxy=self._proxy, timeout=self._timeout, verify=self._verify)
+                self._engines_cache[engine_class] = engine_instance
+                instances.append(engine_instance)
+
+        if not instances:
+            logger.warning("backend is not set. Using 'auto'")
+            return self._get_engines(category, "auto")
+
+        # sorting by `engine.priority`
+        instances.sort(key=lambda e: (e.priority, random), reverse=True)
+        return instances
+
+    def _search_sync(  # noqa: C901, PLR0912
         self,
         category: str,
         query: str,
-        keywords: str | None = None,  # deprecated
+        keywords: str | None = None,
         *,
         region: str = "us-en",
         safesearch: str = "moderate",
@@ -169,37 +176,40 @@ class DDGS:
         # Perform search
         results_aggregator: ResultsAggregator[set[str]] = ResultsAggregator({"href", "image", "url", "embed_url"})
         max_workers = min(len_unique_providers, ceil(max_results / 10) + 1) if max_results else len_unique_providers
-        executor = self.get_executor()
+        if DDGS.threads:
+            max_workers = min(max_workers, DDGS.threads)
         futures, err = {}, None
-        for i, engine in enumerate(engines, start=1):
-            if engine.provider in seen_providers:
-                continue
-            future = executor.submit(
-                engine.search,
-                query,
-                region=region,
-                safesearch=safesearch,
-                timelimit=timelimit,
-                page=page,
-                **kwargs,
-            )
-            futures[future] = engine
+        with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="DDGS") as executor:
+            for i, engine in enumerate([*engines, None], start=1):
+                if engine:
+                    if engine.provider in seen_providers:
+                        continue
+                    future = executor.submit(
+                        engine.search,
+                        query,
+                        region=region,
+                        safesearch=safesearch,
+                        timelimit=timelimit,
+                        page=page,
+                        **kwargs,
+                    )
+                    futures[future] = engine
 
-            if len(futures) >= max_workers or i >= max_workers:
-                done, not_done = wait(futures, timeout=self._timeout, return_when="FIRST_EXCEPTION")
-                for f, f_engine in futures.items():
-                    if f in done:
-                        try:
-                            if r := f.result():
-                                results_aggregator.extend(r)
-                                seen_providers.add(f_engine.provider)
-                        except Exception as ex:  # noqa: BLE001
-                            err = ex
-                            logger.info("Error in engine %s: %r", engine.name, ex)
-                futures = {f: futures[f] for f in not_done}
+                if len(futures) >= max_workers or i >= max_workers:
+                    done, not_done = wait(futures, timeout=self._timeout, return_when="FIRST_EXCEPTION")
+                    for f, f_engine in futures.items():
+                        if f in done:
+                            try:
+                                if r := f.result():
+                                    results_aggregator.extend(r)
+                                    seen_providers.add(f_engine.provider)
+                            except Exception as ex:  # noqa: BLE001
+                                err = ex
+                                logger.info("Error in engine %s: %r", f_engine.name, ex)
+                    futures = {f: futures[f] for f in not_done}
 
-            if max_results and len(results_aggregator) >= max_results:
-                break
+                if max_results and len(results_aggregator) >= max_results:
+                    break
 
         results = results_aggregator.extract_dicts()
         # Rank results
@@ -215,20 +225,49 @@ class DDGS:
 
     def text(self, query: str, **kwargs: Any) -> list[dict[str, Any]]:  # noqa: ANN401
         """Perform a text search."""
-        return self._search("text", query, **kwargs)
+        return self._search_sync("text", query, **kwargs)
 
     def images(self, query: str, **kwargs: Any) -> list[dict[str, Any]]:  # noqa: ANN401
         """Perform an image search."""
-        return self._search("images", query, **kwargs)
+        return self._search_sync("images", query, **kwargs)
 
     def news(self, query: str, **kwargs: Any) -> list[dict[str, Any]]:  # noqa: ANN401
         """Perform a news search."""
-        return self._search("news", query, **kwargs)
+        return self._search_sync("news", query, **kwargs)
 
     def videos(self, query: str, **kwargs: Any) -> list[dict[str, Any]]:  # noqa: ANN401
         """Perform a video search."""
-        return self._search("videos", query, **kwargs)
+        return self._search_sync("videos", query, **kwargs)
 
     def books(self, query: str, **kwargs: Any) -> list[dict[str, Any]]:  # noqa: ANN401
         """Perform a book search."""
-        return self._search("books", query, **kwargs)
+        return self._search_sync("books", query, **kwargs)
+
+    def extract(self, url: str, fmt: str = "text_markdown") -> dict[str, str | bytes]:
+        """Fetch a URL and extract its content.
+
+        Args:
+            url: The URL to fetch and extract content from.
+            fmt: Output format: "text_markdown", "text_plain", "text_rich", "text" (raw HTML), "content" (raw bytes).
+
+        Returns:
+            A dictionary with 'url' and 'content' keys.
+
+        """
+        client = HttpClient(proxy=self._proxy, timeout=self._timeout, verify=self._verify)
+        resp = client.get(url)
+        if resp.status_code != 200:
+            msg = f"Failed to fetch {url}: HTTP {resp.status_code}"
+            raise DDGSException(msg)
+
+        if fmt == "text_plain":
+            content = resp.text_plain
+        elif fmt == "text_rich":
+            content = resp.text_rich
+        elif fmt == "text":
+            content = resp.text
+        elif fmt == "content":
+            content = resp.content
+        else:
+            content = resp.text_markdown
+        return {"url": url, "content": content}

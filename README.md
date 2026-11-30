@@ -7,7 +7,8 @@ A metasearch library that aggregates results from diverse web search services.
 ## Table of Contents
 * [Install](#install)
 * [CLI version](#cli-version)
-* [API Server (with MCP Integration)](#api-server-with-mcp-integration)
+* [API Server](#api-server)
+* [MCP Server](#mcp-server)
 * [Engines](#engines)
 * [DDGS class](#ddgs-class)
 * [1. text()](#1-text)
@@ -15,68 +16,105 @@ A metasearch library that aggregates results from diverse web search services.
 * [3. videos()](#3-videos)
 * [4. news()](#4-news)
 * [5. books()](#5-books)
+* [6. extract()](#6-extract)
 * [Disclaimer](#disclaimer)
 
 ___
 ## Install
 ```python
-pip install -U ddgs      # Base install
-pip install -U ddgs[api] # With API server
+pip install -U ddgs       # Base install
+pip install -U ddgs[api]  # API server (FastAPI)
+pip install -U ddgs[mcp]  # MCP server (stdio)
 ```
 
 ## CLI version
 
 ```python3
-ddgs --help
+ddgs - -help
 ```
 
 [Go To TOP](#TOP)
 ___
 
-## API Server (with MCP Integration)
+## API Server
 
-- **CLI**
+-- **Install**
 ```bash
-ddgs api    # Start in foreground
-ddgs api -d # Start in detached mode
-ddgs api -s # Stop detached server
-ddgs api --host 127.0.0.1 --port 9000 --proxy socks5h://127.0.0.1:9150  # Custom host / post / proxy
+pip install -U ddgs[api]
 ```
 
-- **Docker compose**
+-- **CLI**
+```bash
+ddgs api              # Start server in foreground
+ddgs api -d           # Start in detached mode (background)
+ddgs api -s           # Stop detached server
+ddgs api --host 127.0.0.1 --port 4479  # Default port 4479
+ddgs api -pr socks5h://127.0.0.1:9150  # With proxy
+```
+
+-- **Docker compose**
 ```bash
 git clone https://github.com/deedy5/ddgs && cd ddgs
 docker-compose up --build
 ```
 
-- **Bash script**
+-- **Bash script**
 ```bash
 git clone https://github.com/deedy5/ddgs && cd ddgs
 chmod +x start_api.sh
 ./start_api.sh
 ```
 
-#### Available Endpoints
-- MCP Endpoints (for AI assistance):
-    - `http://localhost:8000/sse` - SSE transport
-- API Docs: `http://localhost:8000/docs`
-- Health Check: `http://localhost:8000/health`
+#### Endpoints
 
-#### Available MCP Tools
-- `search_text` - Web text searches
-- `search_images` - Image searches
-- `search_news` - News searches
-- `search_videos` - Video searches
-- `search_books` - Book searches
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/search/text` | GET, POST | Text search |
+| `/search/images` | GET, POST | Image search |
+| `/search/news` | GET, POST | News search |
+| `/search/videos` | GET, POST | Video search |
+| `/search/books` | GET, POST | Book search |
+| `/extract` | GET, POST | Extract content from URL |
+| `/health` | GET | Health check |
+| `/docs` | GET | Swagger UI |
+| `/redoc` | GET | ReDoc documentation |
 
-#### Typical configuration
-```python
+[Go To TOP](#TOP)
+___
+
+## MCP Server
+
+- **Install**
+```bash
+pip install -U ddgs[mcp]
+```
+
+- **CLI**
+```bash
+ddgs mcp    # Start MCP server (stdio transport)
+ddgs mcp -pr socks5h://127.0.0.1:9150  # With proxy
+```
+
+#### Available Tools
+
+| Tool | Description |
+|------|-------------|
+| `search_text` | Web text search |
+| `search_images` | Image search |
+| `search_news` | News search |
+| `search_videos` | Video search |
+| `search_books` | Book search |
+| `extract_content` | Extract content from a URL |
+
+#### Client Configuration
+
+For MCP clients like Cursor or Claude Desktop:
+```json
 {
   "mcpServers": {
-    "ddgs-search": {
-      "url": "http://localhost:8000/sse",
-      "disabled": false,
-      "alwaysAllow": []
+    "ddgs": {
+      "command": "ddgs",
+      "args": ["mcp"]
     }
   }
 }
@@ -89,8 +127,8 @@ ___
 
 | DDGS function | Available backends |
 | --------------|:-------------------|
-| text()        | `bing`, `brave`, `duckduckgo`, `google`, `grokipedia`, `mojeek`, `yandex`, `yahoo`, `wikipedia`|
-| images()      | `duckduckgo` |
+| text()        | `bing`, `brave`, `duckduckgo`, `google`, `grokipedia`, `mojeek`, `startpage`, `yandex`, `yahoo`, `wikipedia`|
+| images()      | `bing`, `duckduckgo` |
 | videos()      | `duckduckgo` |
 | news()        | `bing`, `duckduckgo`, `yahoo` |
 | books()       | `annasarchive` |
@@ -152,16 +190,17 @@ def text(
 ```
 ***Example***
 ```python
-results = DDGS().text('live free or die', region='us-en', safesearch='off', timelimit='y', page=1, backend="auto")
+results = DDGS().text("live free or die", region="us-en", safesearch="off", timelimit="y", page=1, backend="auto")
 # Searching for pdf files
-results = DDGS().text('russia filetype:pdf', region='us-en', safesearch='off', timelimit='y', page=1, backend="auto")
+results = DDGS().text("russia filetype:pdf", region="us-en", safesearch="off", timelimit="y", page=1, backend="auto")
 print(results)
 [
     {
         "title": "News, sport, celebrities and gossip | The Sun",
         "href": "https://www.thesun.co.uk/",
         "body": "Get the latest news, exclusives, sport, celebrities, showbiz, politics, business and lifestyle from The Sun",
-    }, ...
+    },
+    ...,
 ]
 ```
 
@@ -234,7 +273,8 @@ print(images)
         "height": 3860,
         "width": 4044,
         "source": "Bing",
-    }, ...
+    },
+    ...,
 ]
 ```
 
@@ -306,7 +346,8 @@ print(results)
         "statistics": {"viewCount": 29059},
         "title": "Meena - Best Scenes | 02 July 2024 | Tamil Serial | Sun TV",
         "uploader": "Sun TV",
-    }, ...
+    },
+    ...,
 ]
 ```
 
@@ -351,7 +392,8 @@ print(results)
         "url": "https://www.msn.com/en-us/money/other/murdoch-s-sun-endorses-starmer-s-labour-day-before-uk-vote/ar-BB1plQwl",
         "image": "https://img-s-msn-com.akamaized.net/tenant/amp/entityid/BB1plZil.img?w=2000&h=1333&m=4&q=79",
         "source": "Bloomberg on MSN.com",
-    }, ...
+    },
+    ...,
 ]
 ```
 
@@ -384,14 +426,68 @@ results = DDGS().books(query="sea wolf jack london", page=1, backend="auto")
 print(results)
 [
     {
-        'title': 'The Sea-Wolf',
-        'author': 'Jack London',
-        'publisher': 'DigiCat, 2022',
-        'info': 'English [en], .epub, 🚀/zlib, 0.5MB, 📗 Book (unknown)',
-        'url': 'https://annas-archive.li/md5/574f6556f1df6717de4044e36c7c2782',
-        'thumbnail': 'https://s3proxy.cdn-zlib.sk//covers299/collections/userbooks/da4954486be7c2b2b9f70b2aa5bcf01292de3ea510b5656f892821950ded9ada.jpg',
-    }, ...
+        "title": "The Sea-Wolf",
+        "author": "Jack London",
+        "publisher": "DigiCat, 2022",
+        "info": "English [en], .epub, 🚀/zlib, 0.5MB, 📗 Book (unknown)",
+        "url": "https://annas-archive.li/md5/574f6556f1df6717de4044e36c7c2782",
+        "thumbnail": "https://s3proxy.cdn-zlib.sk//covers299/collections/userbooks/da4954486be7c2b2b9f70b2aa5bcf01292de3ea510b5656f892821950ded9ada.jpg",
+    },
+    ...,
 ]
+```
+
+[Go To TOP](#TOP)
+
+## 6. extract()
+
+Fetch a URL and extract its content in various formats.
+
+```python
+def extract(
+    url: str,
+    fmt: str = "text_markdown",
+) -> dict[str, str | bytes]:
+    """Fetch a URL and extract its content.
+
+    Args:
+        url: The URL to fetch and extract content from.
+        fmt: Output format:
+            "text_markdown" (HTML→Markdown, preserves links/headers/lists),
+            "text_plain" (HTML→plain text),
+            "text_rich" (HTML→rich text with headers/lists),
+            "text" (raw HTML),
+            "content" (raw bytes).
+
+    Returns:
+        Dictionary with 'url' and 'content' keys.
+    """
+```
+***Examples***
+```python
+# Markdown (default) - preserves links, headers, lists
+result = DDGS().extract("https://example.com")
+print(result)
+{"url": "https://example.com", "content": "# Example Domain\n\nThis domain is for use in..."}
+
+# Plain text
+result = DDGS().extract("https://example.com", fmt="text_plain")
+
+# Rich text (headers/lists, no link URLs)
+result = DDGS().extract("https://example.com", fmt="text_rich")
+
+# Raw HTML
+result = DDGS().extract("https://example.com", fmt="text")
+
+# Raw bytes
+result = DDGS().extract("https://example.com", fmt="content")
+```
+
+***CLI***
+```bash
+ddgs extract -u https://example.com
+ddgs extract -u https://example.com -f text_plain
+ddgs extract -u https://example.com -f content -o output.json
 ```
 
 [Go To TOP](#TOP)

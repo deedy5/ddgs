@@ -11,45 +11,33 @@ random = SystemRandom()
 
 
 def get_ua() -> str:
-    """Return one random User-Agent string."""
-    # iOS version to GSA version mapping based on the provided user agents
-    os_gsa_map = {
-        "17_4": ["315.0.630091404", "317.0.634488990"],
-        "17_6_1": ["411.0.879111500"],
-        "18_1_1": ["411.0.879111500"],
-        "18_2": ["173.0.391310503"],
-        "18_6_2": ["397.0.836500703", "399.2.845414227", "410.0.875971614", "411.0.879111500"],
-        "18_7_2": ["411.0.879111500"],
-        "18_7_5": ["411.0.879111500"],
-        "18_7_6": ["411.0.879111500"],
-        "26_1_0": ["411.0.879111500"],
-        "26_2_0": ["396.0.833910942", "409.0.872648028", "411.0.879111500"],
-        "26_2_1": ["409.0.872648028", "411.0.879111500"],
-        "26_3_0": ["406.0.862495628", "410.0.875971614", "411.0.879111500"],
-        "26_3_1": ["370.0.762543316", "404.0.856692123", "408.0.868297084", "410.0.875971614", "411.0.879111500"],
-        "26_4_0": ["411.0.879111500"],
-    }
-    os_version = random.choice(list(os_gsa_map.keys()))
-    gsa_version = random.choice(os_gsa_map[os_version])
-    return f"Mozilla/5.0 (iPhone; CPU iPhone OS {os_version} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GSA/{gsa_version} Mobile/15E148 Safari/604.1"  # noqa: E501
+    """Return one User-Agent string."""
+    firmware = random.choice(("2.0617.1.0.3", "2.0625.2.0.2", "2.0635.2.0.2", "5.0706.4.0.1", "5.0819.4.0.1"))
+    ua = f"NokiaN72/{firmware} Series60/2.8 Profile/MIDP-2.0 Configuration/CLDC-1.1"
+    if random.choice((True, False)):
+        uc_version = random.choice(("7.9.1.120", "7.9.1.121", "7.9.1.122"))
+        ua += f"/UC Browser{uc_version}/27/351/UCWEB"
+    return ua
 
 
 class Google(BaseSearchEngine[TextResult]):
     """Google search engine."""
 
+    disabled = True  # !!!
+
     name = "google"
     category = "text"
     provider = "google"
 
-    search_url = "https://www.google.com/search"
+    search_url = "https://www.google.com/wml/search"
     search_method = "GET"
     headers_update: ClassVar[dict[str, str]] = {"User-Agent": get_ua()}
 
-    items_xpath = "//div[@data-snc]"
+    items_xpath = "//div[./div[1]/a and ./div[2][table]]"
     elements_xpath: ClassVar[Mapping[str, str]] = {
-        "title": ".//div[@role='link']//text()",
-        "href": ".//a/@href",
-        "body": "./div[@data-sncf]//text()",
+        "title": "./div[a]/a/span[1]/text()",
+        "href": "./div[a]/a/@href",
+        "body": "./div[2][table]//text()",
     }
 
     def build_payload(
@@ -62,10 +50,12 @@ class Google(BaseSearchEngine[TextResult]):
         **kwargs: str,  # noqa: ARG002
     ) -> dict[str, Any]:
         """Build a payload for the Google search request."""
+        self.http_client.client.set_cookies("google.com", {"CONSENT": "YES+"})
         safesearch_base = {"on": "2", "moderate": "1", "off": "0"}
         start = (page - 1) * 10
         payload = {
             "q": query,
+            "sca_esv": "1",
             "filter": safesearch_base[safesearch.lower()],
             "start": str(start),
         }
@@ -77,12 +67,16 @@ class Google(BaseSearchEngine[TextResult]):
             payload["tbs"] = f"qdr:{timelimit}"
         return payload
 
+    def pre_process_html(self, html_text: str) -> str:
+        """Pre-process html_text before extracting results."""
+        return html_text[html_text.find("?>") :]
+
     def post_extract_results(self, results: list[TextResult]) -> list[TextResult]:
         """Post-process search results."""
         post_results = []
         for result in results:
             if result.href.startswith("/url?q="):
-                result.href = result.href.split("?q=")[1].split("&")[0]
+                result.href = result.href.split("?q=")[1].split("&")[0].split("?")[0]
             if result.title and result.href.startswith("http"):
                 post_results.append(result)
         return post_results
