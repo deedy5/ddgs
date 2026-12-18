@@ -69,6 +69,30 @@ class DDGS:
     ) -> None:
         """Exit the context manager."""
 
+    @staticmethod
+    def _resolve_backend_keys(category: str, backend: str) -> tuple[list[str], list[str], bool]:
+        """Resolve a backend specification into engine registry keys.
+
+        Args:
+            category: The category of search engines (e.g., 'text', 'images', etc.).
+            backend: A single or comma-delimited backends. Defaults to "auto".
+
+        Returns:
+            A tuple of requested keys, all backend keys available in the category,
+            and whether the request covered every backend ("auto" or "all").
+
+        """
+        if isinstance(backend, list):  # deprecated
+            backend = ",".join(backend)
+        backend_list = [x.strip() for x in backend.split(",")]
+        auto_requested = "auto" in backend_list or "all" in backend_list
+        available_keys = list(ENGINES[category].keys())
+        shuffle(available_keys)
+        keys = available_keys if auto_requested else backend_list
+        if auto_requested and category == "text":
+            keys = ["wikipedia", "grokipedia"] + [k for k in keys if k not in ("wikipedia", "grokipedia")]
+        return keys, available_keys, auto_requested
+
     def _get_engines(
         self,
         category: str,
@@ -84,18 +108,12 @@ class DDGS:
             A list of initialized search engine instances corresponding to the specified
             category and backend. Instances are cached for reuse.
 
+        Raises:
+            DDGSException: If an explicitly specified backend matches no engine, rather
+                than silently falling back to "auto".
+
         """
-        if isinstance(backend, list):  # deprecated
-            backend = ",".join(backend)
-        backend_list = [x.strip() for x in backend.split(",")]
-        engine_keys = list(ENGINES[category].keys())
-        shuffle(engine_keys)
-        if "auto" in backend_list or "all" in backend_list:
-            keys = engine_keys
-            if category == "text":
-                keys = ["wikipedia", "grokipedia"] + [k for k in keys if k not in ("wikipedia", "grokipedia")]
-        else:
-            keys = backend_list
+        keys, available_keys, auto_requested = self._resolve_backend_keys(category, backend)
 
         engine_classes = []
         invalid_keys = []
@@ -106,11 +124,20 @@ class DDGS:
                 invalid_keys.append(key)
 
         if invalid_keys:
-            logger.warning(
-                "%s - backends do not exist or are disabled. Available: %s",
-                ", ".join(sorted(invalid_keys)),
-                ", ".join(sorted(engine_keys)),
-            )
+            if engine_classes or auto_requested:
+                # Some requested backends are unknown, but others (or "auto") were requested.
+                logger.warning(
+                    "%s - backends do not exist or are disabled. Available: %s",
+                    ", ".join(sorted(invalid_keys)),
+                    ", ".join(sorted(available_keys)),
+                )
+            else:
+                # Every explicitly requested backend is unknown or disabled.
+                msg = (
+                    f"{', '.join(sorted(invalid_keys))} - backends do not exist or are disabled. "
+                    f"Available: {', '.join(sorted(available_keys))}"
+                )
+                raise DDGSException(msg)
 
         # Initialize and cache engine instances
         instances = []
