@@ -55,10 +55,13 @@ class Yahoo(BaseSearchEngine[TextResult]):
     def post_extract_results(self, results: list[TextResult]) -> list[TextResult]:
         """Post-process search results."""
         post_results = []
+        ad_prefix = "https://www.bing.com/aclick?"
         for result in results:
-            if result.href.startswith("https://www.bing.com/aclick?"):
+            if result.href.startswith(ad_prefix):
                 continue
             if "/RU=" in result.href:
                 result.href = extract_url(result.href)
+                if result.href.startswith(ad_prefix):
+                    continue
             post_results.append(result)
         return post_results
