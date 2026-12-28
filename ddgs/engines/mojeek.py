@@ -1,6 +1,7 @@
 """Mojeek search engine implementation."""
 
 from collections.abc import Mapping
+from datetime import datetime, timedelta, timezone
 from typing import Any, ClassVar
 
 from ddgs.base import BaseSearchEngine
@@ -29,7 +30,7 @@ class Mojeek(BaseSearchEngine[TextResult]):
         query: str,
         region: str,
         safesearch: str,
-        timelimit: str | None,  # noqa: ARG002
+        timelimit: str | None,
         page: int = 1,
         **kwargs: str,  # noqa: ARG002
     ) -> dict[str, Any]:
@@ -45,6 +46,10 @@ class Mojeek(BaseSearchEngine[TextResult]):
             # "tlen": f"{randint(68, 128)}",  # Title length limit (default=68, max=128)  # noqa: ERA001
             # "dlen": f"{randint(160, 512)}",  # Description length limit (default=160, max=512)  # noqa: ERA001
         }
+        days = {"d": 1, "w": 7, "m": 30, "y": 365}.get(timelimit or "")
+        if days:
+            since = datetime.now(tz=timezone.utc) - timedelta(days=days)
+            payload["q"] += f" since:{since:%Y%m%d}"
         if safesearch == "on":
             payload["safe"] = "1"
         if page > 1:
