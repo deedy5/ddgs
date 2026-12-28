@@ -15,7 +15,7 @@ class Duckduckgo(BaseSearchEngine[TextResult]):
     provider = "bing"
 
     search_url = "https://html.duckduckgo.com/html/"
-    search_method = "POST"
+    search_method = "GET"
 
     items_xpath = "//div[contains(@class, 'body')]"
     elements_xpath: ClassVar[Mapping[str, str]] = {"title": ".//h2//text()", "href": "./a/@href", "body": "./a//text()"}
