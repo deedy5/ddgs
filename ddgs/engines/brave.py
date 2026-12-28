@@ -36,7 +36,8 @@ class Brave(BaseSearchEngine[TextResult]):
         """Build a payload for the search request."""
         payload = {"q": query, "source": "web"}
         country, _lang = region.lower().split("-")
-        cookies = {country: country, "useLocation": "0"}
+        country = {"uk": "gb", "wt": "all"}.get(country, country)
+        cookies = {"country": country, "useLocation": "0"}
         if safesearch != "moderate":
             cookies["safesearch"] = "strict" if safesearch == "on" else "off"
         self.http_client.client.set_cookies("https://search.brave.com", cookies)
