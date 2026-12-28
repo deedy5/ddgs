@@ -25,11 +25,11 @@ class Yahoo(BaseSearchEngine[TextResult]):
     search_url = "https://search.yahoo.com/search"
     search_method = "GET"
 
-    items_xpath = "//div[contains(@class, 'relsrch')]"
+    items_xpath = "//div[div[a/h3 and contains(@class, 'Title')]]"
     elements_xpath: ClassVar[Mapping[str, str]] = {
-        "title": ".//div[contains(@class, 'Title')]//h3//text()",
-        "href": ".//div[contains(@class, 'Title')]//a/@href",
-        "body": ".//div[contains(@class, 'Text')]//text()",
+        "title": ".//div[1]//h3//text()",
+        "href": ".//div[1]//a/@href",
+        "body": ".//div[2]//text()",
     }
 
     def build_payload(
@@ -56,7 +56,7 @@ class Yahoo(BaseSearchEngine[TextResult]):
         """Post-process search results."""
         post_results = []
         for result in results:
-            if result.href.startswith("https://www.bing.com/aclick?"):
+            if "https://www.bing.com/aclick?" in result.href:
                 continue
             if "/RU=" in result.href:
                 result.href = extract_url(result.href)
