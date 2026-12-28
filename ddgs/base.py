@@ -62,6 +62,10 @@ class BaseSearchEngine(ABC, Generic[T]):
         """Build a payload for the search request."""
         raise NotImplementedError
 
+    def build_cookies(self, region: str, safesearch: str) -> dict[str, str] | None:  # noqa: ARG002
+        """Build cookies for this search request."""
+        return None
+
     def request(self, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
         """Make a request to the search engine."""
         resp = self.http_client.request(*args, **kwargs)
@@ -113,10 +117,11 @@ class BaseSearchEngine(ABC, Generic[T]):
         payload = self.build_payload(
             query=query, region=region, safesearch=safesearch, timelimit=timelimit, page=page, **kwargs
         )
+        cookies = self.build_cookies(region, safesearch)
         if self.search_method == "GET":
-            html_text = self.request(self.search_method, self.search_url, params=payload)
+            html_text = self.request(self.search_method, self.search_url, params=payload, cookies=cookies)
         else:
-            html_text = self.request(self.search_method, self.search_url, data=payload)
+            html_text = self.request(self.search_method, self.search_url, data=payload, cookies=cookies)
         if not html_text:
             return None
         results = self.extract_results(html_text)
