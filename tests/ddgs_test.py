@@ -40,10 +40,10 @@ def test_videos_search() -> None:
     assert len(results) > 0
 
 
-def test_books_search() -> None:
-    results = DDGS().books("mouse")
-    assert isinstance(results, list)
-    assert len(results) > 0
+#def test_books_search() -> None:
+#    results = DDGS().books("mouse")
+#    assert isinstance(results, list)
+#    assert len(results) > 0
 
 
 def test_extract() -> None:

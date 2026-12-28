@@ -10,6 +10,8 @@ from ddgs.results import TextResult
 class Brave(BaseSearchEngine[TextResult]):
     """Brave search engine."""
 
+    disabled = True  # !!!
+
     name = "brave"
     category = "text"
     provider = "brave"
