@@ -40,9 +40,9 @@ def test_videos_command() -> None:
     assert "title" in result.output
 
 
-def test_books_command() -> None:
-    result = runner.invoke(cli, ["books", "-q", "bee"])
-    assert "title" in result.output
+#def test_books_command() -> None:
+#    result = runner.invoke(cli, ["books", "-q", "bee"])
+#    assert "title" in result.output
 
 
 def test_text_workflow(tmp_path: Path) -> None:

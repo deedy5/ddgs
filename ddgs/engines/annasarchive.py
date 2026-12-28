@@ -13,6 +13,8 @@ random = SystemRandom()
 class AnnasArchive(BaseSearchEngine[BooksResult]):
     """Anna's Archive search engine."""
 
+    disabled = True  # !!!
+
     name = "annasarchive"
     category = "books"
     provider = "annasarchive"
