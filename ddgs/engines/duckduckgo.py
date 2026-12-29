@@ -39,4 +39,11 @@ class Duckduckgo(BaseSearchEngine[TextResult]):
 
     def post_extract_results(self, results: list[TextResult]) -> list[TextResult]:
         """Post-process search results."""
-        return [r for r in results if not r.href.startswith("https://duckduckgo.com/y.js?")]
+        post_results = []
+        for result in results:
+            if result.href.startswith("https://duckduckgo.com/y.js?"):
+                continue
+            if result.href.startswith("//duckduckgo.com/l/?uddg="):
+                result.href = result.href.split("?uddg=")[1].split("&")[0]
+            post_results.append(result)
+        return post_results
