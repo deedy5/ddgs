@@ -8,7 +8,7 @@ import logging
 import threading
 from typing import TYPE_CHECKING, Any, cast
 
-__version__ = "9.16.1"
+__version__ = "9.16.2"
 __all__ = ("DDGS",)
 
 if TYPE_CHECKING:

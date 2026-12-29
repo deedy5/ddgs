@@ -4,7 +4,7 @@
 
 **ddgs** (Dux Distributed Global Search) is a Python metasearch library that aggregates results from diverse web search services. It provides a `DDGS` class with methods like `text()`, `images()`, `news()`, `videos()`, `books()`, and `extract()`.
 
-- **Python**: >=3.10 (tested up to 3.14)
+- **Python**: >=3.10 (tested up to 3.15)
 - **Dependencies**: `click`, `primp`, `lxml`
 - **Package layout**: `ddgs/` (source), `tests/` (tests), optional extras: `api` (FastAPI), `mcp` (stdio)
 
