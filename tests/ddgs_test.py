@@ -1,8 +1,10 @@
 import time
+from urllib.parse import quote
 
 import pytest
 
 from ddgs import DDGS
+from ddgs.engines.duckduckgo import Duckduckgo
 
 
 @pytest.fixture(autouse=True)
@@ -20,6 +22,17 @@ def test_text_search() -> None:
     results = DDGS().text("wolf")
     assert isinstance(results, list)
     assert len(results) > 0
+
+
+def test_duckduckgo_redirect_query_parameters() -> None:
+    engine = Duckduckgo()
+    target = "https://example.org/search?q=red%20fox&page=2"
+    page = f"""
+    <div class="body"><a href="//duckduckgo.com/l/?uddg={quote(target, safe='')}&amp;rut=abc">Wrapped</a></div>
+    <div class="body"><a href="https://example.org/search?q=red%20fox&amp;page=2">Direct</a></div>
+    """
+    results = engine.post_extract_results(engine.extract_results(page))
+    assert [result.href for result in results] == ["https://example.org/search?q=red+fox&page=2"] * 2
 
 
 def test_images_search() -> None:
