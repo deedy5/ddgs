@@ -5,8 +5,12 @@ from collections.abc import Mapping
 from typing import Any, ClassVar
 
 from ddgs.base import BaseSearchEngine
+from ddgs.exceptions import DDGSException
 from ddgs.results import ImagesResult
 from ddgs.utils import _extract_vqd
+
+# The license filter values DuckDuckGo's image search understands ("license:VALUE" tokens).
+_LICENSE_IMAGE_VALUES = ("any", "Public", "Share", "ShareCommercially", "Modify", "ModifyCommercially")
 
 
 class DuckduckgoImages(BaseSearchEngine[ImagesResult]):
@@ -66,6 +70,13 @@ class DuckduckgoImages(BaseSearchEngine[ImagesResult]):
         layout = kwargs.get("layout")
         layout = f"layout:{layout}" if layout else ""
         license_image = kwargs.get("license_image")
+        # DuckDuckGo only accepts these six license tokens; any other value silently yields no results server-side.
+        if license_image and license_image not in _LICENSE_IMAGE_VALUES:
+            msg = (
+                f"license_image={license_image!r} is not a valid DuckDuckGo image license filter. "
+                f"Valid values: {', '.join(_LICENSE_IMAGE_VALUES)}"
+            )
+            raise DDGSException(msg)
         license_image = f"license:{license_image}" if license_image else ""
         payload = {
             "o": "json",
