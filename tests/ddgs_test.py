@@ -3,6 +3,7 @@ import time
 import pytest
 
 from ddgs import DDGS
+from ddgs.engines.duckduckgo import Duckduckgo
 
 
 @pytest.fixture(autouse=True)
@@ -20,6 +21,14 @@ def test_text_search() -> None:
     results = DDGS().text("wolf")
     assert isinstance(results, list)
     assert len(results) > 0
+
+
+@pytest.mark.parametrize("region", ["de-de", "us-en"])
+def test_duckduckgo_text_region(region: str) -> None:
+    """Send the requested region under DuckDuckGo's HTML search parameter."""
+    payload = Duckduckgo().build_payload(query="IKEA", region=region, safesearch="moderate", timelimit=None)
+    assert payload["kl"] == region
+    assert "l" not in payload
 
 
 def test_images_search() -> None:
