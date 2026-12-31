@@ -30,7 +30,7 @@ class Duckduckgo(BaseSearchEngine[TextResult]):
         **kwargs: str,  # noqa: ARG002
     ) -> dict[str, Any]:
         """Build a payload for the search request."""
-        payload = {"q": query, "b": "", "l": region}
+        payload = {"q": query, "b": "", "kl": region}
         if page > 1:
             payload["s"] = f"{10 + (page - 2) * 15}"
         if timelimit:
