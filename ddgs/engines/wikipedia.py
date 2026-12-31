@@ -3,7 +3,7 @@
 import json
 import logging
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from ddgs.base import BaseSearchEngine
 from ddgs.results import TextResult
@@ -38,7 +38,6 @@ class Wikipedia(BaseSearchEngine[TextResult]):
             f"https://{lang}.wikipedia.org/w/api.php?action=opensearch&profile=fuzzy&limit=1&search={encoded_query}"
         )
         payload: dict[str, Any] = {}
-        self.lang = lang  # used in extract_results
         return payload
 
     def extract_results(self, html_text: str) -> list[TextResult]:
@@ -55,7 +54,7 @@ class Wikipedia(BaseSearchEngine[TextResult]):
         encoded_query = quote(result.title)
         resp_data = self.request(
             "GET",
-            f"https://{self.lang}.wikipedia.org/w/api.php?action=query&format=json&prop=extracts&titles={encoded_query}&explaintext=0&exintro=0&redirects=1",
+            f"https://{urlsplit(result.href).hostname}/w/api.php?action=query&format=json&prop=extracts&titles={encoded_query}&explaintext=0&exintro=0&redirects=1",
         )
         if resp_data:
             json_data = json.loads(resp_data)
