@@ -36,6 +36,7 @@ class Brave(BaseSearchEngine[TextResult]):
         **kwargs: str,  # noqa: ARG002
     ) -> dict[str, Any]:
         """Build a payload for the search request."""
+        safesearch = safesearch.lower()
         payload = {"q": query, "source": "web"}
         country, _lang = region.lower().split("-")
         cookies = {country: country, "useLocation": "0"}
