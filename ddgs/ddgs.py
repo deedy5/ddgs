@@ -178,6 +178,7 @@ class DDGS:
         max_workers = min(len_unique_providers, ceil(max_results / 10) + 1) if max_results else len_unique_providers
         if DDGS.threads:
             max_workers = min(max_workers, DDGS.threads)
+        ranker = SimpleFilterRanker()
         futures, err = {}, None
         with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="DDGS") as executor:
             for i, engine in enumerate([*engines, None], start=1):
@@ -209,12 +210,11 @@ class DDGS:
                     futures = {f: futures[f] for f in not_done}
 
                 if max_results and len(results_aggregator) >= max_results:
-                    break
-
-        results = results_aggregator.extract_dicts()
-        # Rank results
-        ranker = SimpleFilterRanker()
-        results = ranker.rank(results, query)
+                    results = ranker.rank(results_aggregator.extract_dicts(), query)
+                    if len(results) >= max_results:
+                        break
+            else:
+                results = ranker.rank(results_aggregator.extract_dicts(), query)
 
         if results:
             return results[:max_results] if max_results else results

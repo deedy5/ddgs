@@ -1,8 +1,10 @@
 import time
+from unittest.mock import Mock
 
 import pytest
 
 from ddgs import DDGS
+from ddgs.results import TextResult
 
 
 @pytest.fixture(autouse=True)
@@ -20,6 +22,22 @@ def test_text_search() -> None:
     results = DDGS().text("wolf")
     assert isinstance(results, list)
     assert len(results) > 0
+
+
+def test_text_search_skips_wikimedia_category(monkeypatch: pytest.MonkeyPatch) -> None:
+    ddgs = DDGS()
+    category = TextResult("Category:Paris - Wikimedia Commons", "https://commons.wikimedia.org/wiki/Category:Paris")
+    fallback = TextResult("Paris", "https://www.paris.fr/")
+    engines = [
+        Mock(provider="duckduckgo", search=Mock(return_value=[category])),
+        Mock(provider="brave", search=Mock(return_value=[])),
+        Mock(provider="mojeek", search=Mock(return_value=[fallback])),
+    ]
+    monkeypatch.setattr(ddgs, "_get_engines", Mock(return_value=engines))
+
+    results = ddgs.text("Paris", max_results=1)
+
+    assert [result["href"] for result in results] == [fallback.href]
 
 
 def test_images_search() -> None:
