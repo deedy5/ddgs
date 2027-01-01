@@ -29,21 +29,24 @@ class Brave(BaseSearchEngine[TextResult]):
     def build_payload(
         self,
         query: str,
-        region: str,
-        safesearch: str,
+        region: str,  # noqa: ARG002
+        safesearch: str,  # noqa: ARG002
         timelimit: str | None,
         page: int = 1,
         **kwargs: str,  # noqa: ARG002
     ) -> dict[str, Any]:
         """Build a payload for the search request."""
         payload = {"q": query, "source": "web"}
-        country, _lang = region.lower().split("-")
-        cookies = {country: country, "useLocation": "0"}
-        if safesearch != "moderate":
-            cookies["safesearch"] = "strict" if safesearch == "on" else "off"
-        self.http_client.client.set_cookies("https://search.brave.com", cookies)
         if timelimit:
             payload["tf"] = {"d": "pd", "w": "pw", "m": "pm", "y": "py"}[timelimit]
         if page > 1:
             payload["offset"] = f"{page - 1}"
         return payload
+
+    def build_cookies(self, region: str, safesearch: str) -> dict[str, str]:
+        """Build Brave region and SafeSearch cookies for this request."""
+        country, _lang = region.lower().split("-")
+        cookies = {country: country, "useLocation": "0"}
+        if safesearch != "moderate":
+            cookies["safesearch"] = "strict" if safesearch == "on" else "off"
+        return cookies
