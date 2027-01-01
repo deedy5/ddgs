@@ -51,12 +51,15 @@ def _normalize_text(raw: str) -> str:
     # 3. Unicode normalization
     text = unicodedata.normalize("NFC", text)
 
-    # 4. Remove "C" category characters
+    # 4. Collapse whitespace first, as newlines and tabs are also "C" category characters
+    text = " ".join(text.split())
+
+    # 5. Remove "C" category characters
     c_to_none = {ord(ch): None for ch in set(text) if unicodedata.category(ch)[0] == "C"}
     if c_to_none:
         text = text.translate(c_to_none)
 
-    # 5. Collapse whitespace
+    # 6. Collapse whitespace left after the removal
     return " ".join(text.split())
 
 
