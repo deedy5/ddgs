@@ -1,6 +1,7 @@
 """Brave search engine implementation."""
 
 from collections.abc import Mapping
+from datetime import date
 from typing import Any, ClassVar
 
 from ddgs.base import BaseSearchEngine
@@ -43,7 +44,17 @@ class Brave(BaseSearchEngine[TextResult]):
             cookies["safesearch"] = "strict" if safesearch == "on" else "off"
         self.http_client.client.set_cookies("https://search.brave.com", cookies)
         if timelimit:
-            payload["tf"] = {"d": "pd", "w": "pw", "m": "pm", "y": "py"}[timelimit]
+            if timelimit in {"d", "w", "m", "y"}:
+                payload["tf"] = f"p{timelimit}"
+            else:
+                msg = "Invalid Brave timelimit. Use d, w, m, y or YYYY-MM-DD..YYYY-MM-DD in chronological order."
+                try:
+                    start, end = map(date.fromisoformat, timelimit.split(".."))
+                except ValueError as ex:
+                    raise ValueError(msg) from ex
+                if start > end or timelimit != f"{start}..{end}":
+                    raise ValueError(msg)
+                payload["tf"] = f"{start}to{end}"
         if page > 1:
             payload["offset"] = f"{page - 1}"
         return payload
