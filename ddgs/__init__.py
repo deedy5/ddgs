@@ -39,6 +39,12 @@ class _ProxyMeta(type):
     def __getattr__(cls, name: str) -> Any:  # noqa: ANN401
         return getattr(type(cls)._load_real(), name)
 
+    def __setattr__(cls, name: str, value: Any) -> None:  # noqa: ANN401
+        setattr(type(cls)._load_real(), name, value)
+
+    def __delattr__(cls, name: str) -> None:
+        delattr(type(cls)._load_real(), name)
+
     def __dir__(cls) -> list[str]:
         base = set(super().__dir__())
         loaded_names = set(dir(type(cls)._load_real()))
