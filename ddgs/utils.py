@@ -9,7 +9,7 @@ from urllib.parse import unquote
 
 from .exceptions import DDGSException
 
-_REGEX_STRIP_TAGS = re.compile("<.*?>")
+_REGEX_STRIP_TAGS = re.compile(r"<!--.*?-->|</?[a-zA-Z][^<>]*>")
 
 
 def _extract_vqd(html_bytes: bytes, query: str) -> str:
