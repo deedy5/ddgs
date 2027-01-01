@@ -170,6 +170,9 @@ class DDGS:
             raise DDGSException(msg)
 
         engines = self._get_engines(category, backend)
+        if category == "text" and page > 1:
+            # Encyclopedias return a single result that belongs on page one, use them only if nothing else is available
+            engines = [e for e in engines if e.name not in ("wikipedia", "grokipedia")] or engines
         len_unique_providers = len({engine.provider for engine in engines})
         seen_providers: set[str] = set()
 
