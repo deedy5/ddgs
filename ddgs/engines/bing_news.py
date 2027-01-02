@@ -64,7 +64,7 @@ class BingNews(BaseSearchEngine[NewsResult]):
         payload = {
             "q": query,
             "InfiniteScroll": "1",
-            "first": f"{page * 10 + 1}",
+            "first": f"{(page - 1) * 10 + 1}",
             "SFX": f"{page}",
             "cc": country,
             "setlang": lang,
